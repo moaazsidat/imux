@@ -132,12 +132,13 @@ fn find<'a>(windows: &'a [ls::Window], spec: Option<&str>, here: Option<&str>) -
     tab.ok_or_else(|| anyhow!("no such tab"))
 }
 
-/// The explicit name of the tab, if any (`user.imux_tab_name` or `tab.titleOverride`).
+/// The explicit name of the tab, if any (`tab.titleOverride`, falling back to
+/// `user.imux_tab_name`).
 fn named(t: &ls::Tab) -> Option<&str> {
-    t.imux_tab_name
+    t.title_override
         .as_deref()
         .filter(|s| !s.is_empty())
-        .or_else(|| t.title_override.as_deref().filter(|s| !s.is_empty()))
+        .or_else(|| t.imux_tab_name.as_deref().filter(|s| !s.is_empty()))
 }
 
 fn current(t: &ls::Tab) -> String {

@@ -33,24 +33,69 @@ impl Client {
     }
 
     /// Names (or clears the name of) a tab by its iTerm2 `tab.id`.
-    /// Sets both `tab.title` (iTerm2's native `titleOverride`) and
-    /// `user.imux_tab_name` on every session in the tab.
+    /// Uses iTerm2's native API (`iterm2.set_title`, equivalent to *Session →
+    /// Edit Tab Title*) so the title sticks across split panes and shell
+    /// updates, and clears any fallback `user.imux_tab_name` variable.
     pub fn set_tab_name(&self, tab_id: &str, name: &str) -> Result<()> {
-        let payload = json!({ "tab_id": tab_id, "name": name });
-        run_jxa(SET_TAB_NAME_JS, &payload)?;
+        let mut api = super::api::ApiClient::connect()?;
+        api.set_tab_title(tab_id, name)?;
+        let _ = run_jxa(CLEAR_USER_TAB_NAME_JS, &json!({ "tab_id": tab_id }));
         Ok(())
     }
 
     /// Executes a restore specification in iTerm2 and returns the created
-    /// session IDs.
+    /// session IDs. Also applies native tab titles via iTerm2's API socket
+    /// when enabled.
     pub fn restore(&self, spec: &Value) -> Result<Vec<String>> {
-        let out = run_jxa(RESTORE_JS, spec)?;
-        let ids = out
-            .as_array()
+        let has_api = super::api::socket_path().is_some();
+        let mut spec = spec.clone();
+        if let Some(obj) = spec.as_object_mut() {
+            obj.insert("fallback_user_var".to_string(), json!(!has_api));
+        }
+
+        let out = run_jxa(RESTORE_JS, &spec)?;
+        let ids: Vec<String> = out
+            .get("session_ids")
+            .and_then(Value::as_array)
             .ok_or_else(|| anyhow!("unexpected restore reply from iTerm2: {out}"))?
             .iter()
             .filter_map(|v| v.as_str().map(str::to_string))
             .collect();
+
+        let tab_titles: Vec<(String, String)> = out
+            .get("tab_titles")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|item| {
+                let id = item.get("tab_id")?.as_str()?;
+                let title = item.get("title")?.as_str()?;
+                (!id.is_empty() && !title.is_empty()).then(|| (id.to_string(), title.to_string()))
+            })
+            .collect();
+
+        if !tab_titles.is_empty() {
+            match super::api::ApiClient::connect() {
+                Ok(mut api) => {
+                    for (tab_id, title) in &tab_titles {
+                        if let Err(e) = api.set_tab_title(tab_id, title) {
+                            eprintln!("imux: could not set title {title:?} on tab {tab_id}: {e:#}");
+                        }
+                    }
+                }
+                Err(e) => {
+                    // Preserve tab names in `user.imux_tab_name` if we hadn't already,
+                    // so the next `imux save` still remembers them.
+                    if has_api {
+                        for (tab_id, title) in &tab_titles {
+                            let _ = run_jxa(SET_USER_TAB_NAME_JS, &json!({ "tab_id": tab_id, "name": title }));
+                        }
+                    }
+                    eprintln!("imux: could not lock tab titles ({e:#})");
+                }
+            }
+        }
+
         Ok(ids)
     }
 
@@ -230,33 +275,53 @@ if (!app.running()) {
 }
 "#;
 
-const SET_TAB_NAME_JS: &str = r#"
+const CLEAR_USER_TAB_NAME_JS: &str = r#"
 ObjC.import("Foundation");
 const payload = JSON.parse(ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey("IMUX_PAYLOAD")));
 const app = Application("iTerm2");
 const wins = app.windows();
-let found = false;
-for (let wi = 0; wi < wins.length && !found; wi++) {
+for (let wi = 0; wi < wins.length; wi++) {
   const tabs = wins[wi].tabs();
-  for (let ti = 0; ti < tabs.length && !found; ti++) {
-    const t = tabs[ti];
-    const sessions = t.sessions();
+  for (let ti = 0; ti < tabs.length; ti++) {
+    const sessions = tabs[ti].sessions();
     if (sessions.length === 0) continue;
     let tid = "";
     try { tid = String(sessions[0].variable({ named: "tab.id" })); } catch (e) {}
     if (tid === payload.tab_id) {
-      found = true;
-      t.title = payload.name;
       for (let si = 0; si < sessions.length; si++) {
         try {
-          sessions[si].setVariable({ named: "user.imux_tab_name", to: payload.name });
+          sessions[si].setVariable({ named: "user.imux_tab_name", to: "" });
         } catch (e) {}
       }
+      break;
     }
   }
 }
-if (!found) {
-  throw new Error("tab id:" + payload.tab_id + " not found");
+JSON.stringify(true);
+"#;
+
+const SET_USER_TAB_NAME_JS: &str = r#"
+ObjC.import("Foundation");
+const payload = JSON.parse(ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey("IMUX_PAYLOAD")));
+const app = Application("iTerm2");
+const wins = app.windows();
+for (let wi = 0; wi < wins.length; wi++) {
+  const tabs = wins[wi].tabs();
+  for (let ti = 0; ti < tabs.length; ti++) {
+    const sessions = tabs[ti].sessions();
+    if (sessions.length === 0) continue;
+    let tid = "";
+    try { tid = String(sessions[0].variable({ named: "tab.id" })); } catch (e) {}
+    if (tid === payload.tab_id) {
+      for (let si = 0; si < sessions.length; si++) {
+        try {
+          sessions[si].setVariable({ named: "user.imux_tab_name", to: payload.name });
+          sessions[si].name = payload.name;
+        } catch (e) {}
+      }
+      break;
+    }
+  }
 }
 JSON.stringify(true);
 "#;
@@ -343,6 +408,7 @@ function findTargetWindow(targetWinId) {
 }
 
 const createdIds = [];
+const tabTitles = [];
 for (let oi = 0; oi < spec.os_windows.length; oi++) {
   const o = spec.os_windows[oi];
   let win = o.into_target ? findTargetWindow(spec.target_window_id) : null;
@@ -377,8 +443,9 @@ for (let oi = 0; oi < spec.os_windows.length; oi++) {
         sess = splitSession(base, p.place.vertical, p.profile, p.command);
       }
 
-      if (tabSpec.title) {
+      if (tabSpec.title && spec.fallback_user_var) {
         try { sess.setVariable({ named: "user.imux_tab_name", to: tabSpec.title }); } catch (e) {}
+        try { sess.name = tabSpec.title; } catch (e) {}
       }
       tabSessions.push(sess);
       try { createdIds.push(String(sess.id())); } catch (e) {}
@@ -400,8 +467,11 @@ for (let oi = 0; oi < spec.os_windows.length; oi++) {
       }
     }
 
-    if (tab && tabSpec.title) {
-      try { tab.title = tabSpec.title; } catch (e) {}
+    if (tabSpec.title && tabSessions.length > 0) {
+      try {
+        const tid = String(tabSessions[0].variable({ named: "tab.id" }));
+        if (tid) tabTitles.push({ tab_id: tid, title: tabSpec.title });
+      } catch (e) {}
     }
 
     createdTabs.push(tab);
@@ -423,5 +493,5 @@ for (let oi = 0; oi < spec.os_windows.length; oi++) {
   }
 }
 
-JSON.stringify(createdIds);
+JSON.stringify({ session_ids: createdIds, tab_titles: tabTitles });
 "#;

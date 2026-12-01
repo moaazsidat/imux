@@ -39,9 +39,16 @@ cargo install --path .
 imux timer install          # save every hour (macOS launchd user agent)
 ```
 
-No iTerm2 configuration or Python API setup is required. imux talks to iTerm2 via macOS
-Automation (JXA / `osascript`); macOS may prompt once to allow your terminal (or `imux`) to
-control iTerm2 under **System Settings → Privacy & Security → Automation**.
+imux talks to iTerm2 via macOS Automation (JXA / `osascript`) and iTerm2's local API socket.
+macOS may prompt once to allow your terminal (or `imux`) to control iTerm2 under **System
+Settings → Privacy & Security → Automation**.
+
+To let `imux resume` and `imux tab name` set and lock native tab titles (equivalent to
+*Session → Edit Tab Title*, since iTerm2's AppleScript `tab.title` is read-only), enable
+iTerm2's API server once:
+
+- **iTerm2 → Settings → General → Magic → Enable Python API** (no Python runtime is needed —
+  imux speaks iTerm2's local Unix socket directly).
 
 ## Commands
 

@@ -227,10 +227,10 @@ impl Tab {
             .collect();
         let split_tree = layout::infer(&rects);
         let name = t
-            .imux_tab_name
+            .title_override
             .as_deref()
             .filter(|n| !n.is_empty())
-            .or_else(|| t.title_override.as_deref().filter(|n| !n.is_empty()))
+            .or_else(|| t.imux_tab_name.as_deref().filter(|n| !n.is_empty()))
             .map(str::to_string);
         Tab {
             id: t.id.clone(),
@@ -371,5 +371,18 @@ pub mod tests {
         let back: Snapshot = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back.fingerprint(), s.fingerprint());
         assert_eq!(back.raw, s.raw);
+    }
+
+    #[test]
+    fn prefers_live_title_override_over_stale_user_var() {
+        let raw = iterm::ls::Tab {
+            id: "1".into(),
+            title: "renamed".into(),
+            title_override: Some("renamed".into()),
+            imux_tab_name: Some("stale".into()),
+            ..Default::default()
+        };
+        let tab = Tab::from_ls(&raw, false, &ProcessTable::default());
+        assert_eq!(tab.name.as_deref(), Some("renamed"));
     }
 }
