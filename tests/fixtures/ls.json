@@ -1,0 +1,92 @@
+{
+  "pid": 9001,
+  "windows": [
+    {
+      "id": 100,
+      "index": 1,
+      "frontmost": true,
+      "is_hotkey_window": false,
+      "active_tab_index": 1,
+      "tabs": [
+        {
+          "id": "1",
+          "index": 0,
+          "title": "user@host: ~",
+          "title_override": null,
+          "imux_tab_name": null,
+          "active_session_id": "S-1",
+          "sessions": [
+            {
+              "id": "S-1",
+              "name": "~ (-zsh)",
+              "tty": "/dev/ttys901",
+              "cols": 180,
+              "rows": 44,
+              "profile": "Default"
+            }
+          ]
+        },
+        {
+          "id": "2",
+          "index": 1,
+          "title": "api",
+          "title_override": "api",
+          "imux_tab_name": "api",
+          "active_session_id": "S-2",
+          "sessions": [
+            {
+              "id": "S-2",
+              "name": "claude",
+              "tty": "/dev/ttys902",
+              "cols": 90,
+              "rows": 44,
+              "profile": "Default"
+            },
+            {
+              "id": "S-3",
+              "name": "~/src/api (-zsh)",
+              "tty": "/dev/ttys903",
+              "cols": 89,
+              "rows": 44,
+              "profile": "Default"
+            }
+          ]
+        },
+        {
+          "id": "3",
+          "index": 2,
+          "title": "web",
+          "title_override": null,
+          "imux_tab_name": null,
+          "active_session_id": "S-6",
+          "sessions": [
+            {
+              "id": "S-4",
+              "name": "omp",
+              "tty": "/dev/ttys904",
+              "cols": 90,
+              "rows": 44,
+              "profile": "Default"
+            },
+            {
+              "id": "S-5",
+              "name": "~/src/web (-zsh)",
+              "tty": "/dev/ttys905",
+              "cols": 89,
+              "rows": 30,
+              "profile": "Default"
+            },
+            {
+              "id": "S-6",
+              "name": "vim README.md",
+              "tty": "/dev/ttys906",
+              "cols": 89,
+              "rows": 12,
+              "profile": "Default"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
