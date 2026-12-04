@@ -1,5 +1,9 @@
 # imux
 
+> **imux is now [tabmux](https://github.com/moaazsidat/tabmux)**, which does the same for iTerm2
+> and kitty. Install it with `cargo install tabmux`; it reads imux's snapshots and replaces its
+> launchd agent. This repository is archived.
+
 Save and restore [iTerm2](https://iterm2.com/) tabs, split panes, and the coding agent
 sessions running in them.
 
